@@ -72,7 +72,8 @@ def encode(text: str) -> str:
 
     Lowercase ASCII letters are uppercased, original uppercase ASCII letters
     are escaped as ``+X``, literal ``+`` and ``%`` are doubled, commas use
-    ``:``, literal colons use ``::``, apostrophes use ``/``, literal slashes use ``//``, double
+    ``:`` or ``%2C`` to avoid ambiguity, literal colons use ``::``,
+    apostrophes use ``/``, literal slashes use ``//``, double
     quotes use ``*``, semicolons use ``+:``, supported QR Alphanumeric
     punctuation passes through, non-terminal newlines use three consecutive
     spaces, terminal newlines and terminal spaces use UTF-8 ``%HH`` byte
@@ -86,7 +87,8 @@ def encode(text: str) -> str:
     while index < len(text):
         char = text[index]
         if char == ",":
-            if index + 1 < len(text) and text[index + 1] == ":":
+            # A lone ":" token would combine with the next ":" into a colon.
+            if text.startswith(":", index + 1) or (parts and parts[-1] == ":"):
                 _encode_utf8_escape(char, parts)
             else:
                 parts.append(":")
@@ -256,6 +258,8 @@ def _decode_percent_run(encoded: str, index: int) -> tuple[str, int]:
     bytes_run = bytearray()
     start = index
     while index < length and encoded[index] == "%":
+        if encoded.startswith("%%", index):
+            break  # Leave the literal percent for the next token.
         if index + 2 >= length:
             raise ValueError(f"incomplete percent escape at position {index}")
         hex_digits = encoded[index + 1 : index + 3]
