@@ -117,7 +117,8 @@
     const SPECIAL_SINGLE_DECODE_BY_CHAR = { '*': '"' };
     const HEX = new Set('0123456789ABCDEF'.split(''));
     const textEncoder = new TextEncoder();
-    const textDecoder = new TextDecoder('utf-8', { fatal: true });
+    // Preserve U+FEFF as text even at the start of an escaped byte run.
+    const textDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
     function encode(text) {
       const parts = [];
@@ -125,7 +126,7 @@
       while (index < text.length) {
         const char = codePointAt(text, index);
         if (char === ',') {
-          if (index + 1 < text.length && text[index + 1] === ':') {
+          if (text[index + 1] === ':' || parts[parts.length - 1] === ':') {
             encodeUtf8Escape(char, parts);
           } else {
             parts.push(':');
@@ -328,6 +329,7 @@
       const bytes = [];
       const start = index;
       while (index < encoded.length && encoded[index] === '%') {
+        if (encoded[index + 1] === '%') break;
         if (index + 2 >= encoded.length) {
           throw new Error(`Incomplete percent escape at position ${index}`);
         }

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "b45"
-version = "1.0.0"
+version = "1.0.1"
 description = "Reference implementation of the b45 reversible QR Alphanumeric transform"
 readme = "README.md"
 requires-python = ">=3.9"

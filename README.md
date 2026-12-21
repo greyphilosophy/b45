@@ -2,7 +2,7 @@
 
 *A reversible, human-readable transform for QR Alphanumeric Mode.*
 
-> **Status:** v1.0.0 stable release
+> **Status:** v1.0.1 stable release
 
 ## Installation
 
@@ -15,6 +15,9 @@ For local development from a checkout, use:
 ```bash
 python -m pip install -e .[dev]
 ```
+
+Run `python -m pytest` to test the package. With Node.js 18 or newer on
+your path, this also tests the playground's JavaScript against Python.
 
 ## Python API
 
@@ -171,9 +174,13 @@ Keyboard-shift punctuation uses `+` followed by the shifted key. For
 example, `!` encodes as `+1`, `@` as `+2`, `^` as `+6`, `&` as `+7`,
 `;` as `+:`, and `?` as `+/`.
 
-Literal `:` is doubled as `::` to preserve unambiguous decoding because
-`:` is reserved for commas. A comma immediately before a literal colon is
-emitted as `%2C` so left-to-right decoding remains unambiguous.
+Literal `:` is doubled as `::`. Encode a comma as `%2C` if the next source
+character is a colon or if the previous comma was encoded as a single
+`:` token. Otherwise use `:`. For example, `,,,` becomes `:%2C:`.
+
+Version 1.0.0 could encode both `a,,b` and `a:b` as `A::B`. Decoders still
+read `A::B` as `a:b`. To recover ambiguous data, re-encode the original
+source with version 1.0.1 or later.
 
 ### Spaces and newlines
 
@@ -292,14 +299,15 @@ first matching rule in this order:
     encoded input. Terminal newlines use the `%0A` byte escape form below.
 9.  `%HH` decodes to the byte represented by hexadecimal value `HH`;
     adjacent byte escapes are collected and decoded as UTF-8 text.
+    A literal `%%` ends the byte run and is decoded separately. Preserve
+    U+FEFF even at the start of a run.
 10. Unescaped alphabetic characters `A` through `Z` decode to lowercase
     `a` through `z`.
 11. Literal pass-through characters decode to themselves.
 
 The encoder uses `%HH` byte escapes for literal `*`, literal runs of multiple
 spaces, spaces adjacent to newlines, apostrophe/slash runs such as `''`, `//`,
-and `'/`, and commas immediately before literal colons so this precedence
-remains unambiguous.
+and `'/`, and commas that would otherwise create an ambiguous `::` pair.
 
 ### Canonical encoded form
 
@@ -369,6 +377,10 @@ Encoded
 | `can't` | `CAN/T` |
 | `wow! @you #1 ^up & down (ok)?;` | `WOW+1 +2YOU +31 +6UP +7 DOWN +9OK+0+/+:` |
 | `hello, world` | `HELLO: WORLD` |
+| `a,,b` | `A:%2CB` |
+| `a:b` | `A::B` |
+| `,,%` | `:%2C%%` |
+| `é%` | `%C3%A9%%` |
 | `say "hi"` | `SAY *HI*` |
 | `ratio 1:2` | `RATIO 1::2` |
 | `path/to` | `PATH//TO` |

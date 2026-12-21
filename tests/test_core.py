@@ -1,10 +1,12 @@
+from itertools import product
+
 import pytest
 
 from b45 import __version__, decode, encode, is_canonical
 
 
-def test_package_version_is_v1_release():
-    assert __version__ == "1.0.0"
+def test_package_version():
+    assert __version__ == "1.0.1"
 
 
 def test_encode_readme_example():
@@ -27,6 +29,17 @@ TEST_VECTORS = [
     ("can't", "CAN/T"),
     ("wow! @you #1 ^up & down (ok)?", "WOW+1 +2YOU +31 +6UP +7 DOWN +9OK+0+/"),
     ("hello, world", "HELLO: WORLD"),
+    ("a,,b", "A:%2CB"),
+    ("a:b", "A::B"),
+    ("::", "::::"),
+    (",,,", ":%2C:"),
+    (",,:", ":%2C::"),
+    (":,,", ":::%2C"),
+    (",,%", ":%2C%%"),
+    ("*%", "%2A%%"),
+    ("é%", "%C3%A9%%"),
+    ("é%😀", "%C3%A9%%%F0%9F%98%80"),
+    ("\ufeffa\ufeff", "%EF%BB%BFA%EF%BB%BF"),
     ('say "hi"', "SAY *HI*"),
     ("ratio 1:2", "RATIO 1::2"),
     ("path/to", "PATH//TO"),
@@ -50,6 +63,21 @@ def test_test_vectors(text, encoded):
     assert encode(text) == encoded
     assert decode(encoded) == text
     assert decode(encode(text)) == text
+
+
+def test_all_ascii_pairs_round_trip():
+    for pair in product(map(chr, range(128)), repeat=2):
+        text = "".join(pair)
+        assert decode(encode(text)) == text
+
+
+def test_comma_colon_runs_round_trip():
+    for length in range(1, 13):
+        for run in product(",:", repeat=length):
+            text = "".join(run)
+            encoded = encode(text)
+            assert decode(encoded) == text
+            assert is_canonical(encoded)
 
 
 @pytest.mark.parametrize(
@@ -137,6 +165,10 @@ def test_encoded_output_uses_qr_alphanumeric_alphabet_for_newlines_and_spaces():
         "%G0",  # percent followed by non-hex characters
         "%0G",
         "%C3%28",  # percent escapes that form invalid UTF-8
+        "%C3%%",  # a literal percent cannot complete a UTF-8 character
+        "%20%",  # incomplete escape after a valid byte
+        "%20%A",
+        "%20%%%",
         "_",  # outside the QR Alphanumeric alphabet
         "abc",
     ],
